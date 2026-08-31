@@ -30,6 +30,11 @@ jobs:
         FLOWUS_API_KEY: ${{ secrets.FLOWUS_API_KEY }}
         FLOWUS_PAGE_ID: ${{ secrets.FLOWUS_PAGE_ID }}
       run: |
+        set -euo pipefail
+        if [ -z "${FLOWUS_API_KEY:-}" ] || [ -z "${FLOWUS_PAGE_ID:-}" ]; then
+          echo "ERROR: Missing required secrets FLOWUS_API_KEY or FLOWUS_PAGE_ID"
+          exit 1
+        fi
         python sync_from_api.py
 
     - name: Commit and Push Changes

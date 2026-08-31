@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import requests
+import requests.exceptions
 import re
 
 
@@ -36,36 +37,47 @@ def check_403(resp, context=""):
 
 
 def get_page(page_id):
-    url = f"{BASE_URL}/v1/pages/{page_id}"
-    resp = requests.get(url, headers=HEADERS)
-    if resp.status_code == 200:
+    url = f"{BASE_URL}/v2/pages/{page_id}"
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
         return resp.json()
-    check_403(resp, f"get_page({page_id})")
-    if resp.status_code != 403:
-        print(f"  [WARN] get_page({page_id}) failed: {resp.status_code} {resp.text[:200]}")
-    return None
+    except requests.exceptions.RequestException as e:
+        print(f"  [ERROR] get_page({page_id}) request failed: {e}")
+        return None
+    except ValueError as e:
+        print(f"  [ERROR] get_page({page_id}) JSON parse failed: {e}")
+        return None
 
 
 def get_block(block_id):
-    url = f"{BASE_URL}/v1/blocks/{block_id}"
-    resp = requests.get(url, headers=HEADERS)
-    if resp.status_code == 200:
+    url = f"{BASE_URL}/v2/blocks/{block_id}"
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
         return resp.json()
-    if not check_403(resp, f"get_block({block_id})"):
-        print(f"  [WARN] get_block({block_id}) failed: {resp.status_code}")
-    return None
+    except requests.exceptions.RequestException as e:
+        print(f"  [ERROR] get_block({block_id}) request failed: {e}")
+        return None
+    except ValueError as e:
+        print(f"  [ERROR] get_block({block_id}) JSON parse failed: {e}")
+        return None
 
 
-def get_block_children(block_id, start_cursor=None):
-    url = f"{BASE_URL}/v1/blocks/{block_id}/children?page_size=100"
-    if start_cursor:
-        url += f"&start_cursor={start_cursor}"
-    resp = requests.get(url, headers=HEADERS)
-    if resp.status_code == 200:
+def get_block_children(block_id, cursor=None):
+    url = f"{BASE_URL}/v2/blocks/{block_id}/children?page_size=100"
+    if cursor:
+        url += f"&cursor={cursor}"
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
         return resp.json()
-    if not check_403(resp, f"get_block_children({block_id})"):
-        print(f"  [WARN] get_block_children({block_id}) failed: {resp.status_code}")
-    return {"results": [], "has_more": False}
+    except requests.exceptions.RequestException as e:
+        print(f"  [ERROR] get_block_children({block_id}) request failed: {e}")
+        return {"results": [], "has_more": False}
+    except ValueError as e:
+        print(f"  [ERROR] get_block_children({block_id}) JSON parse failed: {e}")
+        return {"results": [], "has_more": False}
 
 
 def fetch_all_children(block_id, use_internal_api=False):
@@ -93,8 +105,9 @@ def fetch_page_internal(page_id):
         f"https://flowus.cn/api/share/{page_id}",
     ]
     for url in urls_to_try:
-        resp = requests.get(url, headers=headers)
-        if resp.status_code == 200:
+        try:
+            resp = requests.get(url, headers=headers, timeout=30)
+            resp.raise_for_status()
             raw = resp.json()
             code = raw.get("code")
             if code in (0, 200):
@@ -107,8 +120,10 @@ def fetch_page_internal(page_id):
                 return {"title": title, "blocks": blocks}
             else:
                 print(f"  [WARN] Internal API ({url}) returned code={code}: {str(raw)[:200]}")
-        else:
-            print(f"  [WARN] Internal API ({url}) failed: {resp.status_code}")
+        except requests.exceptions.RequestException as e:
+            print(f"  [WARN] Internal API ({url}) request failed: {e}")
+        except ValueError as e:
+            print(f"  [WARN] Internal API ({url}) JSON parse failed: {e}")
     return None
 
 
